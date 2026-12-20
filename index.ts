@@ -136,13 +136,14 @@ export class RedisStore extends Store {
       if (keys.length === 0) return optionalCb(null, [], cb)
 
       let data = await this.client.mGet(keys)
-      let results = data.reduce((acc, raw, idx) => {
-        if (!raw) return acc
-        let sess = this.serializer.parse(raw) as any
+      let results: SessionData[] = []
+      for (let idx = 0; idx < data.length; idx++) {
+        let raw = data[idx]
+        if (!raw) continue
+        let sess: SessionData & {id?: string} = await this.serializer.parse(raw)
         sess.id = keys[idx].substring(len)
-        acc.push(sess)
-        return acc
-      }, [] as SessionData[])
+        results.push(sess)
+      }
       return optionalCb(null, results, cb)
     } catch (err) {
       return optionalCb(err, null, cb)

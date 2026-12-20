@@ -33,6 +33,52 @@ test("redis", async () => {
   client.destroy()
 })
 
+let asyncSerializer = {
+  parse: async (s: string) => JSON.parse(s),
+  stringify: JSON.stringify,
+}
+
+test("all() awaits async serializer parse", async () => {
+  let client = createClient({url: `redis://localhost:${redisSrv.port}`})
+  await client.connect()
+  let store = new RedisStore({client, serializer: asyncSerializer})
+  await store.clear()
+  await store.set("a1", {foo: "bar", cookie: {originalMaxAge: null}})
+  await store.set("a2", {baz: "qux", cookie: {originalMaxAge: null}})
+
+  let res = await store.all()
+  res.sort((a: any, b: any) => (a.id > b.id ? 1 : -1))
+  expect(res).toEqual([
+    {id: "a1", foo: "bar", cookie: {originalMaxAge: null}},
+    {id: "a2", baz: "qux", cookie: {originalMaxAge: null}},
+  ])
+
+  await store.clear()
+  client.destroy()
+})
+
+test("all() passes async serializer errors to callback", async () => {
+  let client = createClient({url: `redis://localhost:${redisSrv.port}`})
+  await client.connect()
+  let store = new RedisStore({client, serializer: asyncSerializer})
+  await store.clear()
+  await client.set("sess:bad", "not json")
+
+  let err: unknown = null
+  let data: any = null
+  let returned = await store.all((e: unknown, d: any) => {
+    err = e
+    data = d
+    return "handled"
+  })
+  expect(err).toBeInstanceOf(Error)
+  expect(data).toBeNull()
+  expect(returned).toBe("handled")
+
+  await store.clear()
+  client.destroy()
+})
+
 async function lifecycleTest(store: RedisStore, client: any): Promise<void> {
   let res = await store.clear()
 
